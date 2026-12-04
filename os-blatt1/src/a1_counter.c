@@ -22,7 +22,6 @@ typedef struct {
 } worker_arg;
 
 /* ---- Gemeinsame Daten ------------------------------------------------- */
-/* TODO: gemeinsamer Zähler, Mutex, ... */
 static long counter;
 static pthread_mutex_t counter_lock;
 

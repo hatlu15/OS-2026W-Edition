@@ -18,42 +18,88 @@
 typedef struct {
     long *slots;
     long capacity;
-    /* TODO: Kopf/Ende/Füllstand, Mutex, Bedingungsvariablen, closed-Flag */
+    long head;
+    long tail;
+    long count;
+    bool closed;
+    pthread_mutex_t lock;
+    pthread_cond_t not_full;
+    pthread_cond_t not_empty;
 } bbuf;
 
 static void bbuf_init(bbuf *b, long capacity)
 {
     b->slots = xmalloc((size_t)capacity * sizeof *b->slots);
     b->capacity = capacity;
-    /* TODO */
+    b->head = 0;
+    b->tail = 0;
+    b->count = 0;
+    b->closed = false;
+    PT_CHECK(pthread_mutex_init(&b->lock, NULL));
+    PT_CHECK(pthread_cond_init(&b->not_full, NULL));
+    PT_CHECK(pthread_cond_init(&b->not_empty, NULL));
 }
 
 static void bbuf_destroy(bbuf *b)
 {
-    /* TODO */
+    PT_CHECK(pthread_cond_destroy(&b->not_empty));
+    PT_CHECK(pthread_cond_destroy(&b->not_full));
+    PT_CHECK(pthread_mutex_destroy(&b->lock));
     free(b->slots);
 }
 
 /* Liefert true bei Erfolg. Verhalten nach dem Schließen: TODO festlegen und im Bericht begründen. */
 static bool bbuf_put(bbuf *b, long item)
 {
-    (void)b; (void)item;
-    /* TODO */
-    return false;
+    PT_CHECK(pthread_mutex_lock(&b->lock));
+    while (b->count == b->capacity && !b->closed)
+        PT_CHECK(pthread_cond_wait(&b->not_full, &b->lock));
+    
+    if(b->closed){
+        PT_CHECK(pthread_mutex_unlock(&b->lock));
+        return false;
+    }
+
+    b->slots[b->tail] = item;
+    b->tail = (b->tail +1) % b->capacity;
+    b->count++;
+
+    PT_CHECK(pthread_cond_signal(&b->not_empty));
+    PT_CHECK(pthread_mutex_unlock(&b->lock));
+
+    return true;
 }
 
 /* Liefert true und *out, oder false, wenn geschlossen und leer. */
 static bool bbuf_get(bbuf *b, long *out)
 {
-    (void)b; (void)out;
-    /* TODO */
-    return false;
+    PT_CHECK(pthread_mutex_lock(&b->lock));
+    while(b->count == 0 && !b->closed)
+        PT_CHECK(pthread_cond_wait(&b->not_empty, &b->lock));
+
+    if(b->count == 0 && b->closed){
+        PT_CHECK(pthread_mutex_unlock(&b->lock));
+        return false;
+    }
+    
+    *out = b->slots[b->head];
+    b->head = (b->head +1) % b->capacity;
+    b->count--;
+
+    PT_CHECK(pthread_cond_signal(&b->not_full));
+    PT_CHECK(pthread_mutex_unlock(&b->lock));
+
+    return true;
 }
 
 static void bbuf_close(bbuf *b)
 {
-    (void)b;
-    /* TODO */
+    PT_CHECK(pthread_mutex_lock(&b->lock));
+    b->closed = true;
+    PT_CHECK(pthread_cond_broadcast(&b->not_empty));
+    PT_CHECK(pthread_cond_broadcast(&b->not_full));
+    PT_CHECK(pthread_mutex_unlock(&b->lock));
+
 }
 
 /* ---- Threads ---------------------------------------------------------- */
@@ -68,16 +114,21 @@ typedef struct {
 static void *producer(void *p)
 {
     thread_arg *a = p;
-    (void)a;
-    /* TODO: n Elemente mit eindeutigen IDs einfügen */
+    for(long i = 0; i< a->n;i++){
+        long id = a->id * a->n + i;
+        if(!bbuf_put(a->buf,id))
+            die("Produzent %ld: Puffer unerwartet geschlossen", a->id);
+    } 
     return NULL;
 }
 
 static void *consumer(void *p)
 {
     thread_arg *a = p;
-    (void)a;
-    /* TODO: entnehmen bis bbuf_get false liefert; Entnahme protokollieren */
+    long item;
+    while(bbuf_get(a->buf, &item)){
+        a->seen[item]++;
+    }
     return NULL;
 }
 
