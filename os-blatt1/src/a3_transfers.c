@@ -45,24 +45,65 @@ static unsigned long rng_next(unsigned long *state)
  * Liefert true, wenn ausgeführt, false bei unzureichender Deckung. */
 static bool transfer(long from, long to, long amount)
 {
-    (void)from; (void)to; (void)amount;
-    return false;
+   long first = (from < to) ? from : to;
+   long second = (from < to) ? to: from;
+
+   PT_CHECK(pthread_mutex_lock(&accounts[first].lock));
+   PT_CHECK(pthread_mutex_lock(&accounts[second].lock));
+
+   bool transferred = false;
+
+   if(accounts[from].balance >= amount){
+        accounts[from].balance -= amount;
+        accounts[to].balance += amount;
+        transferred = true;
+   }
+
+   PT_CHECK(pthread_mutex_unlock(&accounts[second].lock));
+   PT_CHECK(pthread_mutex_unlock(&accounts[first].lock));
+
+   return transferred;
+
 }
 
-/* TODO: Variante mit ungeeigneter Sperrreihenfolge für die Deadlock-Demo */
+
 static bool transfer_naive(long from, long to, long amount)
 {
-    (void)from; (void)to; (void)amount;
-    return false;
+    
+    PT_CHECK(pthread_mutex_lock(&accounts[from].lock));
+    busy_work(100000);
+    PT_CHECK(pthread_mutex_lock(&accounts[to].lock));
+
+    bool transferred = false;
+
+    if(accounts[from].balance >= amount){
+        accounts[from].balance -= amount;
+        accounts[to].balance += amount;
+        transferred = true;
+    }
+
+    PT_CHECK(pthread_mutex_unlock(&accounts[to].lock));
+    PT_CHECK(pthread_mutex_unlock(&accounts[from].lock));
+
+    return transferred;
 }
 
 static void *worker(void *p)
 {
     worker_arg *a = p;
     unsigned long rng = 0x9E3779B97F4A7C15UL ^ (unsigned long)(a->id + 1); /* fester Seed */
-    (void)rng; (void)rng_next;
-    /* TODO: a->n Vorschläge erzeugen (from != to, Betrag),
-     * unabhängig vom Erfolg vorheriger Überweisungen. */
+    for(long i = 0; i<a->n;i++){
+        long from = rng_next(&rng) % num_accounts;
+        long offset = 1 + rng_next(&rng) % (num_accounts - 1);
+        long to = (from + offset) % num_accounts;
+        long amount = 1 + rng_next(&rng) % 100;
+        bool transferred = a->deadlock_demo ? transfer_naive(from, to, amount)
+                                            : transfer(from, to, amount);
+        if(transferred)
+            a->succeeded +=1;
+        else
+            a->rejected +=1;
+    }
     return NULL;
 }
 
@@ -85,7 +126,7 @@ int main(int argc, char **argv)
             return EXIT_FAILURE;
         }
     }
-    (void)transfer; (void)transfer_naive;
+    
 
     accounts = xcalloc((size_t)num_accounts, sizeof *accounts);
     for (long i = 0; i < num_accounts; i++) {
