@@ -20,13 +20,64 @@
 
 /* ---- Barriere-Test ---------------------------------------------------- */
 
+typedef struct{
+    long id, rounds, threads;
+    bool uneven;
+    barrier_t *bar;
+    pthread_mutex_t *lock;
+    long *counter;
+    long errors;
+} bt_arg;
+
+static void *bt_worker(void *p)
+{
+    bt_arg *a = p;
+    for(long r = 0; r < a->rounds; r++){
+        if(a->uneven)
+            busy_work((unsigned long)((a->id + 1) * 1000));
+        PT_CHECK(pthread_mutex_lock(a->lock));
+        (*a->counter) +=1;
+        PT_CHECK(pthread_mutex_unlock(a->lock));
+
+        barrier_wait(a->bar);
+        PT_CHECK(pthread_mutex_lock(a->lock));
+        if(*a->counter != (r+1) * a->threads)
+            a->errors += 1;
+        PT_CHECK(pthread_mutex_unlock(a->lock));
+        barrier_wait(a->bar);
+    }
+    return NULL;
+}
+
 static int run_barrier_test(long threads, long rounds, bool uneven)
 {
-    (void)threads; (void)rounds; (void)uneven;
-    /* TODO: Teilnehmer erhöhen pro Runde einen Zähler; nach der Barriere prüft
-     * jeder, dass alle Teilnehmer diese Runde erreicht haben und keiner
-     * schon in der nächsten ist. Fehler zählen und zurückgeben. */
-    int errors = 0;
+    /* gemeinsame Objekte anlegen */
+    barrier_t bar;
+    barrier_init(&bar, threads);
+    pthread_mutex_t lock;
+    PT_CHECK(pthread_mutex_init(&lock, NULL));
+    long counter = 0;
+
+    pthread_t *tid = xmalloc((size_t)threads * sizeof *tid);
+    bt_arg *args = xcalloc((size_t)threads, sizeof *args);
+
+    /* Threads starten */
+    for (long i = 0; i < threads; i++) {
+        args[i] = (bt_arg){ .id = i, .rounds = rounds, .threads = threads, .uneven = uneven,
+                            .bar = &bar, .lock = &lock, .counter = &counter };
+        PT_CHECK(pthread_create(&tid[i], NULL, bt_worker, &args[i]));
+    }
+    
+    long errors = 0;
+    for(long i = 0; i< threads; i++){
+        PT_CHECK(pthread_join(tid[i], NULL));
+        errors += args[i].errors;
+    }
+    barrier_destroy(&bar);
+    PT_CHECK(pthread_mutex_destroy(&lock));
+    free(tid);
+    free(args);
+
 
     result_begin();
     result_kv_str("task", "a4");

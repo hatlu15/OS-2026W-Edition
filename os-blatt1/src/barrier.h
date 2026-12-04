@@ -9,7 +9,8 @@
 
 typedef struct {
     long participants;
-    /* TODO: Zähler, Rundenkennung (Generation), Mutex, Bedingungsvariable */
+    long arrived;
+    unsigned long generation; 
     pthread_mutex_t lock;
     pthread_cond_t cond;
 } barrier_t;
