@@ -40,18 +40,18 @@ a5() {
     for s in spin mutex; do
         rm -f results/a5_counter_$s.csv
         for t in $THREADS; do
-            $BENCH -o results/a5_counter_$s.csv -- $BIN/a5_spin -m counter -s "$s" -t "$t" -n 1000000
+            $BENCH -o results/a5_counter_$s.csv -- $BIN/a5_spin -m counter -s "$s" -t "$t" -n 100000
         done
     done
     # kurze/lange Phasen (-x) und gleich/ungleich verteilte Arbeit (-w)
     for s in spin block; do
-        for x in 0 200; do
+        for x in 0 20; do
             for w in 0 1; do
                 out=results/a5_grid_${s}_x${x}_w${w}.csv
                 rm -f "$out"
                 for t in $THREADS; do
                     $BENCH -o "$out" -- \
-                        $BIN/a5_spin -m grid -s "$s" -t "$t" -R 256 -C 256 -i 200 -x "$x" -w "$w"
+                        $BIN/a5_spin -m grid -s "$s" -t "$t" -R 256 -C 256 -i 100 -x "$x" -w "$w"
                 done
             done
         done
