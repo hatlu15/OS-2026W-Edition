@@ -23,15 +23,53 @@
 #include <unistd.h>
 
 /* ---- Zähler ----------------------------------------------------------- */
+static long counter;
+static spin_lock_t spin;
+static pthread_mutex_t mutex;
+
+static void *count_spin(void *p)
+{
+    long n = *(long *)p;
+    for(long i=0;i<n;i++){
+        spinlock_lock(&spin);
+        counter++;
+        spinlock_unlock(&spin);
+    }
+    return NULL;
+}
+static void *count_mutex(void *p)
+{
+    long n = *(long *)p;
+    for(long i=0;i<n;i++){
+        PT_CHECK(pthread_mutex_lock(&mutex));
+        counter++;
+        PT_CHECK(pthread_mutex_unlock(&mutex));
+    }
+    return NULL;
+}
 
 static int run_counter(const char *sync, long threads, long n)
 {
-    (void)threads; (void)n;
+    counter = 0;
+    spinlock_init(&spin);
+    PT_CHECK(pthread_mutex_init(&mutex, NULL));
+    pthread_t *tid = xmalloc((size_t)threads * sizeof *tid);
+    void *(*fn)(void *) = strcmp(sync, "spin") == 0 ? count_spin : count_mutex;
+
     long expected = threads * n, actual = 0;
     timer_snapshot t0 = timer_now();
-    /* TODO: Zähler aus Aufgabe 1 mit Spinlock bzw. Mutex
-     * (identische Arbeitslast für beide Varianten) */
+    for(long i = 0;i < threads; i++){
+        PT_CHECK(pthread_create(&tid[i], NULL, fn, &n));
+    }
+    for(long i = 0; i<threads; i++){
+        PT_CHECK(pthread_join(tid[i], NULL));
+    
+    }
     timer_snapshot t1 = timer_now();
+    actual = counter;
+    PT_CHECK(pthread_mutex_destroy(&mutex));
+    free(tid);
+
 
     result_begin();
     result_kv_str("task", "a5");

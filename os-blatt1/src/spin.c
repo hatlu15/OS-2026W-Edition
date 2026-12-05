@@ -8,14 +8,13 @@ void spinlock_init(spin_lock_t *l)
 
 void spinlock_lock(spin_lock_t *l)
 {
-    (void)l;
-    /* TODO: Speicherordnung wählen und im Bericht begründen */
+    while(atomic_exchange(&l->locked, 1) == 1)
+        ;
 }
 
 void spinlock_unlock(spin_lock_t *l)
 {
-    (void)l;
-    /* TODO */
+    atomic_store(&l->locked, 0);
 }
 
 void spin_barrier_init(spin_barrier_t *b, long participants)
