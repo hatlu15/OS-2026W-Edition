@@ -73,6 +73,8 @@ static void *grid_worker(void *arg)
                                         +GRID_AT(g, src, r+1, c)
                                         +GRID_AT(g, src, r, c-1)
                                         +GRID_AT(g, src, r, c+1)) / 4.0;
+                if (a->p->extra_work > 0)
+                    busy_work((unsigned long)a->p->extra_work);
             }
         }
 
@@ -93,11 +95,19 @@ int grid_run_parallel(grid_t *g, const grid_params *p, const barrier_ops *bar)
 
     int cur = 0;
     long inner = g->rows-2;
-    long base = inner / p->threads;
-    long extra = inner % p->threads;
+        
+    long others = p->threads - 1;
+    long first = (long)((double)inner * (1.0 + p->imbalance)
+                        / ((double)p->threads + p->imbalance));
+    if (others == 0 || first > inner)
+        first = inner;
+    long rest  = inner - first;
+    long base  = others > 0 ? rest / others : 0;
+    long extra = others > 0 ? rest % others : 0;
     long start = 1;   
     for (long i = 0; i < p->threads; i++) {
-        long count = (i < extra) ? base + 1 : base;
+        long count = (i == 0) ? first
+                              : base + ((i - 1) < extra ? 1 : 0);
         args[i] = (grid_worker_arg){ .id = i, .g = g, .p = p, .bar = bar, .row_begin = start, .row_end = start + count, .cur = &cur };
         start += count;
         PT_CHECK(pthread_create(&tid[i], NULL, grid_worker, &args[i]));
