@@ -54,17 +54,21 @@ $(BUILD)/%.o: src/%.c $(wildcard src/*.h src/common/*.h)
 .PRECIOUS: $(BUILD)/%.o $(BUILD)/common/%.o
 
 # Kurze Läufe mit TSan. A1 "unsafe" ist bewusst ausgelassen (Race ist gewollt).
+# setarch -R schaltet ASLR für den Lauf ab; neuere Kernel vertragen sich sonst nicht mit TSan.
+TSAN_RUN := setarch $(shell uname -m) -R
 check: tsan
-	./build/tsan/a1_counter -t 4 -n 10000 -v mutex
-	./build/tsan/a1_counter -t 4 -n 10000 -v local
-	./build/tsan/a2_buffer -c 1 -p 3 -k 2 -n 2000
-	./build/tsan/a2_buffer -c 8 -p 1 -k 4 -n 2000
-	./build/tsan/a3_transfers -a 5 -t 4 -n 5000
-	./build/tsan/a4_barrier -m barrier -t 4 -r 2000 -u
-	./build/tsan/a4_barrier -m barrier -t 1 -r 1000
-	./build/tsan/a4_barrier -m grid -t 3 -R 40 -C 40 -i 50
-	./build/tsan/a5_spin -m counter -s spin -t 4 -n 10000
-	./build/tsan/a5_spin -m grid -s spin -t 3 -R 40 -C 40 -i 50
+	$(TSAN_RUN) ./build/tsan/a1_counter -t 4 -n 10000 -v mutex
+	$(TSAN_RUN) ./build/tsan/a1_counter -t 4 -n 10000 -v local
+	$(TSAN_RUN) ./build/tsan/a2_buffer -c 1 -p 3 -k 2 -n 2000
+	$(TSAN_RUN) ./build/tsan/a2_buffer -c 8 -p 1 -k 4 -n 2000
+	$(TSAN_RUN) ./build/tsan/a3_transfers -a 5 -t 4 -n 5000
+	$(TSAN_RUN) ./build/tsan/a4_barrier -m barrier -t 4 -r 2000 -u
+	$(TSAN_RUN) ./build/tsan/a4_barrier -m barrier -t 1 -r 1000
+	$(TSAN_RUN) ./build/tsan/a4_barrier -m grid -t 3 -R 40 -C 40 -i 50
+	$(TSAN_RUN) ./build/tsan/a5_spin -m counter -s spin -t 4 -n 10000
+	$(TSAN_RUN) ./build/tsan/a5_spin -m grid -s spin -t 3 -R 40 -C 40 -i 50
+	$(TSAN_RUN) ./build/tsan/a5_spin -m grid -s block -t 3 -R 40 -C 40 -i 50
+
 
 HELGRIND := valgrind --tool=helgrind --error-exitcode=1 -q
 helgrind: debug

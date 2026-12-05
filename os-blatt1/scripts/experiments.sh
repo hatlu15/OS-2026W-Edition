@@ -45,7 +45,7 @@ a5() {
     done
     # kurze/lange Phasen (-x) und gleich/ungleich verteilte Arbeit (-w)
     for s in spin block; do
-        for x in 0 20; do
+        for x in 0 200; do
             for w in 0 1; do
                 out=results/a5_grid_${s}_x${x}_w${w}.csv
                 rm -f "$out"
