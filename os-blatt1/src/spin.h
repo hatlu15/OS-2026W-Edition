@@ -8,7 +8,7 @@
 #include <stdatomic.h>
 
 typedef struct {
-    atomic_int locked;   /* TODO: ggf. anderer Typ, z. B. atomic_flag */
+    atomic_int locked;   
 } spin_lock_t;
 
 void spinlock_init(spin_lock_t *l);
@@ -17,7 +17,8 @@ void spinlock_unlock(spin_lock_t *l);
 
 typedef struct {
     long participants;
-    /* TODO: atomare Zähler / Rundenkennung */
+    atomic_long arrived;
+    atomic_ulong generation;
 } spin_barrier_t;
 
 void spin_barrier_init(spin_barrier_t *b, long participants);
