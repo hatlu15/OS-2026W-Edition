@@ -29,9 +29,21 @@ void grid_free(grid_t *g)
 
 int grid_run_sequential(grid_t *g, long iterations)
 {
-    (void)g; (void)iterations;
-    /* TODO: Jacobi-Iteration, Puffer nach jeder Iteration tauschen */
-    return 0;
+    int src = 0;
+    for(long it = 0; it < iterations; it++){
+        int dst = 1 - src;
+        for(long r = 1; r<g->rows - 1 ;r++){
+            for(long c = 1; c < g->cols - 1; c++){
+                GRID_AT(g, dst, r, c) = (GRID_AT(g, src, r-1, c)
+                                        +GRID_AT(g, src, r+1, c)
+                                        +GRID_AT(g, src, r, c-1)
+                                        +GRID_AT(g, src, r, c+1)) / 4.0;
+            }
+
+        }
+        src = dst;
+    }
+    return src;
 }
 
 /* ---- Parallel --------------------------------------------------------- */
@@ -41,19 +53,36 @@ typedef struct {
     grid_t *g;
     const grid_params *p;
     const barrier_ops *bar;
-    /* TODO: zugeteilter Zeilenbereich, Zeiger auf gemeinsamen Pufferindex, ... */
+    long row_begin;
+    long row_end;
+    int *cur;
 } grid_worker_arg;
 
 static void *grid_worker(void *arg)
 {
     grid_worker_arg *a = arg;
-    (void)a;
-    /* TODO pro Iteration:
-     *   1. eigenen Bereich in den Zielpuffer rechnen (ggf. busy_work(extra_work))
-     *   2. a->bar->wait(a->bar->impl)
-     *   3. festgelegter Thread tauscht die Puffer
-     *   4. a->bar->wait(a->bar->impl)
-     * Auch Threads ohne Zeilen nehmen an beiden Barrieren teil. */
+    grid_t *g = a->g;
+    for (long it = 0; it < a->p->iterations; it++) {
+        int src = *a->cur;               
+        int dst = 1 - src;
+
+        
+        for (long r = a->row_begin; r < a->row_end; r++) {
+            for (long c = 1; c < g->cols - 1; c++) {
+                GRID_AT(g, dst, r, c) = (GRID_AT(g, src, r-1, c)
+                                        +GRID_AT(g, src, r+1, c)
+                                        +GRID_AT(g, src, r, c-1)
+                                        +GRID_AT(g, src, r, c+1)) / 4.0;
+            }
+        }
+
+        a->bar->wait(a->bar->impl);      /* (2) erste Barriere */
+
+        if(a->id == 0)
+            *a->cur = dst;
+
+        a->bar->wait(a->bar->impl);      /* (4) zweite Barriere */
+    }
     return NULL;
 }
 
@@ -62,10 +91,15 @@ int grid_run_parallel(grid_t *g, const grid_params *p, const barrier_ops *bar)
     pthread_t *tid = xmalloc((size_t)p->threads * sizeof *tid);
     grid_worker_arg *args = xcalloc((size_t)p->threads, sizeof *args);
 
-    /* TODO: Zeilen aufteilen (gleichmäßig bzw. gemäß p->imbalance) */
-
+    int cur = 0;
+    long inner = g->rows-2;
+    long base = inner / p->threads;
+    long extra = inner % p->threads;
+    long start = 1;   
     for (long i = 0; i < p->threads; i++) {
-        args[i] = (grid_worker_arg){ .id = i, .g = g, .p = p, .bar = bar };
+        long count = (i < extra) ? base + 1 : base;
+        args[i] = (grid_worker_arg){ .id = i, .g = g, .p = p, .bar = bar, .row_begin = start, .row_end = start + count, .cur = &cur };
+        start += count;
         PT_CHECK(pthread_create(&tid[i], NULL, grid_worker, &args[i]));
     }
     for (long i = 0; i < p->threads; i++)
@@ -73,7 +107,7 @@ int grid_run_parallel(grid_t *g, const grid_params *p, const barrier_ops *bar)
 
     free(tid);
     free(args);
-    return 0; /* TODO: Index des Ergebnis-Puffers */
+    return cur;
 }
 
 double grid_max_diff(const grid_t *a, int ka, const grid_t *b, int kb)
