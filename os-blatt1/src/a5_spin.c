@@ -117,8 +117,7 @@ static int run_grid(const char *sync, const grid_params *gp, long rows, long col
     if (strcmp(sync, "spin") == 0) spin_barrier_destroy(&sb);
     else barrier_destroy(&bb);
 
-    /* Hinweis: Mit extra_work != 0 muss die Referenz dieselbe Rechnung liefern,
-     * die Zusatzarbeit darf das Ergebnis also nicht verändern. */
+    
     double diff = grid_max_diff(&ref, kref, &par, kpar);
     int ok = diff <= tol;
     grid_free(&ref);

@@ -48,7 +48,8 @@ static void bbuf_destroy(bbuf *b)
     free(b->slots);
 }
 
-/* Liefert true bei Erfolg. Verhalten nach dem Schließen: TODO festlegen und im Bericht begründen. */
+/* Fügt item ein und liefert true. Nach dem Schließen wird nichts eingefügt
+ * und false zurückgegeben. */
 static bool bbuf_put(bbuf *b, long item)
 {
     PT_CHECK(pthread_mutex_lock(&b->lock));

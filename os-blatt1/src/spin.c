@@ -44,5 +44,5 @@ void spin_barrier_wait(spin_barrier_t *b)
 
 void spin_barrier_destroy(spin_barrier_t *b)
 {
-    (void)b;
+    (void)b;  /* nur atomare Variablen, keine Ressourcen freizugeben */
 }

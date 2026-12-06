@@ -4,7 +4,7 @@ Nebenläufigkeit mit POSIX Threads. C11, ausschließlich pthreads (Aufgabe 5 zus
 
 ## Voraussetzungen
 
-- Linux (getestet unter: TODO, z. B. Ubuntu 24.04 / WSL2)
+- Linux (getestet unter Ubuntu 24.04.5 LTS in WSL2, GCC 13.3.0)
 - `gcc` oder `clang`, `make`, `python3`
 - optional: `valgrind` (Helgrind/DRD)
 - für den Bericht: TeX Live mit `latexmk`, `pgfplots`, `siunitx`, deutschem `babel`
@@ -33,7 +33,11 @@ make helgrind   # kurze Läufe unter Valgrind Helgrind
 TSan meldet dort erwartungsgemäß einen Data Race:
 
 ```bash
-./build/tsan/a1_counter -t 4 -n 10000 -v unsafe
+setarch $(uname -m) -R ./build/tsan/a1_counter -t 4 -n 10000 -v unsafe
+
+`setarch -R` schaltet die Adressraum-Randomisierung (ASLR) für den Lauf ab. Neuere Kernel
+platzieren Programme sonst gelegentlich in Bereichen, die ThreadSanitizer für sich reserviert,
+was zum Abbruch mit „unexpected memory mapping“ führt. `make check` verwendet das automatisch.
 ```
 
 ## Programme
@@ -63,21 +67,4 @@ nie mit TSan oder Valgrind.
 
 ## Bericht
 
-```bash
-make report     # -> report/main.pdf
-```
-
-Die Plots lesen die CSV-Dateien aus `results/` direkt ein.
-
-## Struktur
-
-```
-src/common/     Fehlerprüfung, Zeitmessung, Ergebnisausgabe
-src/a*_*.c      ein Programm pro Aufgabe
-src/barrier.*   blockierende Barriere (A4)
-src/spin.*      Spinlock und Spin Barrier (A5)
-src/grid.*      Gitterberechnung, von A4 und A5 gemeinsam genutzt
-scripts/        Messskripte
-results/        Messdaten (CSV) und Systeminfo
-report/         LaTeX-Bericht
-```
+Der Bericht liegt als `Bericht.pdf` im Hauptordner.

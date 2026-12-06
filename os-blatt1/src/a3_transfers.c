@@ -41,8 +41,9 @@ static unsigned long rng_next(unsigned long *state)
     return *state = x;
 }
 
-/* TODO: Überweisung mit deadlockfreier Sperrstrategie.
- * Liefert true, wenn ausgeführt, false bei unzureichender Deckung. */
+/* Überweisung mit deadlockfreier Sperrung: Beide Konten werden immer in
+ * aufsteigender Kontonummer gesperrt. Liefert true, wenn gebucht wurde,
+ * false bei unzureichender Deckung. */
 static bool transfer(long from, long to, long amount)
 {
    long first = (from < to) ? from : to;
